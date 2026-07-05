@@ -20,9 +20,12 @@ namespace ShipyardPlugin
 
         private Harmony _harmony;
 
-        // Empty under Pulsar's from-source build: the plugin is compiled and loaded IN-MEMORY, so its
-        // assembly has no on-disk Location. Return null rather than let Path.GetDirectoryName("") throw
-        // "The path is not of a legal form" (which previously took out LogoPath + native resolution).
+        // Pulsar loads the compiled plugin either from a cached DLL on disk (Assembly.LoadFile -> valid
+        // Location) or IN-MEMORY (Assembly.Load(byte[]) -> Location == ""). The dev-folder build is always
+        // in-memory; a normal install is usually on-disk but can also be in-memory. When it's in-memory,
+        // Path.GetDirectoryName("") throws "path is not of a legal form" (it previously took out LogoPath +
+        // native resolution), so return null. A runtime check is used rather than a build symbol because no
+        // preprocessor symbol distinguishes an in-memory load (Pulsar defines only NETFRAMEWORK/TRACE[/DEBUG]).
         public static string PluginDir
         {
             get
