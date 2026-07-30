@@ -5,6 +5,7 @@ using VRage.Game;
 using VRage.ModAPI;
 using VRage.Utils;
 using VRageMath;
+using Color = VRageMath.Color;
 
 namespace ShipyardPlugin
 {
