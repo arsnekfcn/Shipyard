@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using HarmonyLib;
+using SkiaSharp;
 using Octokit;
 using Sandbox;
 using Sandbox.Common.ObjectBuilders;
@@ -1202,34 +1203,62 @@ namespace ShipyardPlugin
         private static byte[] NormalizeThumb(byte[] png)
         {
             if (png == null || png.Length == 0) return png;
+
             try
             {
-                using (var ms = new MemoryStream(png))
-                using (var src = new System.Drawing.Bitmap(ms))
+                using var srcStream = new MemoryStream(png);
+                using var srcBitmap = SKBitmap.Decode(srcStream);
+                if (srcBitmap == null) return png;
+
+                int sw = srcBitmap.Width;
+                int sh = srcBitmap.Height;
+                if (sw <= 0 || sh <= 0) return png;
+
+                double a = (double)sw / sh;
+                int tw = sw, th = sh;
+
+                if (a > ThumbAspect + 0.01)
                 {
-                    int sw = src.Width, sh = src.Height;
-                    if (sw <= 0 || sh <= 0) return png;
-                    double a = (double)sw / sh;
-                    int tw = sw, th = sh;
-                    if (a > ThumbAspect + 0.01) th = (int)Math.Round(sw / ThumbAspect);        // too wide -> pad top/bottom
-                    else if (a < ThumbAspect - 0.01) tw = (int)Math.Round(sh * ThumbAspect);   // too narrow -> pad sides
-                    else return png;                                                            // already 16:9
-                    using (var dst = new System.Drawing.Bitmap(tw, th, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
-                    {
-                        using (var g = System.Drawing.Graphics.FromImage(dst))
-                        {
-                            g.Clear(System.Drawing.Color.Transparent);
-                            g.DrawImage(src, (tw - sw) / 2, (th - sh) / 2, sw, sh);
-                        }
-                        using (var outMs = new MemoryStream())
-                        {
-                            dst.Save(outMs, System.Drawing.Imaging.ImageFormat.Png);
-                            return outMs.ToArray();
-                        }
-                    }
+                    // too wide -> pad top/bottom to reach ThumbAspect
+                    th = (int)Math.Round(sw / ThumbAspect);
                 }
+                else if (a < ThumbAspect - 0.01)
+                {
+                    // too narrow -> pad left/right to reach ThumbAspect
+                    tw = (int)Math.Round(sh * ThumbAspect);
+                }
+                else
+                {
+                    return png; // already close enough
+                }
+
+                using var dstBitmap = new SKBitmap(tw, th, SKColorType.Rgba8888, SKAlphaType.Premul);
+                using var canvas = new SKCanvas(dstBitmap);
+
+                // Clear to transparent
+                canvas.Clear(SKColors.Transparent);
+
+                int x = (tw - sw) / 2;
+                int y = (th - sh) / 2;
+
+                // Pad-only (no scaling): just draw at center
+                using (var paint = new SKPaint())
+                {
+                    canvas.DrawBitmap(srcBitmap, x, y, SKSamplingOptions.Default, paint);
+                }
+
+                using var outStream = new MemoryStream();
+                using var image = SKImage.FromBitmap(dstBitmap);
+                using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+                data.SaveTo(outStream);
+
+                return outStream.ToArray();
             }
-            catch (Exception ex) { Plugin.Log("NormalizeThumb failed: " + ex.Message); return png; }
+            catch (Exception ex)
+            {
+                Plugin.Log("NormalizeThumb failed: " + ex.Message);
+                return png;
+            }
         }
 
         // A local blueprint plus its thumbnail path (for the Publish grid). ThumbPath is null if absent.

@@ -38,14 +38,15 @@
          no committed binaries. The logo ships as a plugin asset (assets/, declared in Shipyard.xml). -->
     <PackageReference Include="Octokit" Version="13.0.1" />
     <PackageReference Include="LibGit2Sharp" Version="0.30.0" />
+    <PackageReference Include="SkiaSharp" Version="4.150.1" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="10.0.10" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.Extensions" Version="10.0.10" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Framework assemblies not auto-referenced in SDK-style net48 projects. -->
     <Reference Include="System.Net.Http" />
-    <Reference Include="System.Security" /> <!-- DPAPI: ProtectedData for the stored token -->
     <Reference Include="System.Net" />
-    <Reference Include="System.Drawing" /> <!-- GDI+: normalize tile thumbnails to a uniform aspect -->
   </ItemGroup>
 
   <ItemGroup>

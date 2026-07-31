@@ -12,6 +12,7 @@ using Sandbox.Graphics.GUI;
 using VRage.Game;
 using VRage.Game.ModAPI;
 using VRageMath;
+using RectangleF = VRageMath.RectangleF;
 
 namespace ShipyardPlugin
 {

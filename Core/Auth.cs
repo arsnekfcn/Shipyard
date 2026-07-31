@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
+using Microsoft.AspNetCore.DataProtection;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -12,7 +12,7 @@ namespace ShipyardPlugin
     // target repo, login, and optional custom OAuth client id live in config.json. Multi-user ready:
     // every user signs in (device flow) to their OWN GitHub account and points at THEIR OWN repo.
     internal static class Auth
-    {
+    {     
         // THREADING: config getters lazily call Load() on first touch and SetXxx()/Save() mutate shared
         // state. GUI handlers run on the main thread while background GitHub/git work (ShipyardRunner)
         // reads Token()/RepoOwner/Mode. _gate serializes the lazy Load() and the token cache so two
@@ -28,6 +28,8 @@ namespace ShipyardPlugin
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Shipyard");
         private static string TokenPath => Path.Combine(ConfigDir, "token.dat");
         private static string ConfigPath => Path.Combine(ConfigDir, "config.json");
+        
+        private static IDataProtector _protector = DataProtectionProvider.Create(TokenPath).CreateProtector("ShipyardPlugin.Auth.Token");   
 
         // A shipyard the user has signed into before (for quick switching on the auth screen).
         public class SavedRepo
@@ -290,7 +292,7 @@ namespace ShipyardPlugin
             try
             {
                 byte[] enc = File.ReadAllBytes(TokenPath);
-                byte[] dec = ProtectedData.Unprotect(enc, null, DataProtectionScope.CurrentUser);
+                byte[] dec = _protector.Unprotect(enc);
                 return Encoding.UTF8.GetString(dec);
             }
             catch (Exception ex) { Plugin.Log("ReadToken failed: " + ex.Message); return null; }
@@ -318,7 +320,7 @@ namespace ShipyardPlugin
             try
             {
                 Directory.CreateDirectory(ConfigDir);
-                byte[] enc = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser);
+                byte[] enc = _protector.Protect(Encoding.UTF8.GetBytes(token));
                 File.WriteAllBytes(TokenPath, enc);
             }
             catch (Exception ex)
