@@ -289,14 +289,49 @@ namespace ShipyardPlugin
 
         private static string ReadToken()
         {
+            byte[] enc;
+            try { enc = File.ReadAllBytes(TokenPath); }
+            catch (Exception ex) { Plugin.Log("ReadToken failed: " + ex.Message); return null; }
             try
             {
-                byte[] enc = File.ReadAllBytes(TokenPath);
                 byte[] dec = _protector.Unprotect(enc);
                 return Encoding.UTF8.GetString(dec);
             }
-            catch (Exception ex) { Plugin.Log("ReadToken failed: " + ex.Message); return null; }
+            catch (Exception ex)
+            {
+                string legacy = TryMigrateLegacyDpapiToken(enc);
+                if (legacy != null) return legacy;
+                Plugin.Log("ReadToken failed: " + ex.Message);
+                return null;
+            }
         }
+
+#if PLATFORM_LINUX
+        // No DPAPI on Linux, and the pre-DataProtection builds were Windows-only, so a legacy
+        // blob can't exist here.
+        private static string TryMigrateLegacyDpapiToken(byte[] enc) => null;
+#else
+        // ONE-TIME MIGRATION: builds before the DataProtection switch wrote token.dat as a raw
+        // Windows DPAPI (ProtectedData, CurrentUser) blob, which _protector.Unprotect rejects.
+        // When the new-format read fails, try the legacy decrypt; on success re-persist through
+        // the new protector so the file is converted in place and this path never runs again.
+        // Same user + same machine is exactly DPAPI's decrypt condition, so a token that worked
+        // before keeps working; anything else (corrupt file, copied from another machine) fails
+        // here too and falls back to ReadToken's normal null return.
+        private static string TryMigrateLegacyDpapiToken(byte[] enc)
+        {
+            try
+            {
+                byte[] dec = System.Security.Cryptography.ProtectedData.Unprotect(
+                    enc, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                string token = Encoding.UTF8.GetString(dec);
+                Plugin.Log("ReadToken: legacy DPAPI token migrated to the DataProtection format.");
+                WriteToken(token);   // reentrant under _gate; persists new-format (failure logged there)
+                return token;
+            }
+            catch { return null; }
+        }
+#endif
 
         // Cached token: DPAPI-decrypt once per session instead of on every GitHub call. 'Rev' bumps on
         // any token change so a cached GitHubClient can invalidate.
